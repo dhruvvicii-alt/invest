@@ -1,0 +1,41 @@
+{
+  "summary": "First testing run for THE INVESTMENT TERMINAL. Backend (14/14 pytest passes) + Frontend smoke (all 9 routes load, theme switcher, keyboard shortcuts, Stock Analyser end-to-end with verdict, Settings save, Tools 7 sub-tabs, Wisdom 4 sub-tabs+legends, Goals 8 milestones, Portfolio with 12 seeded holdings & 9 watchlist). Everything works as specified.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/finnhub/news-sentiment & /api/finnhub/insider-sentiment", "issue": "Often restricted on Finnhub free tier (returns 401/403 from upstream) — backend correctly forwards as 401. Test accepts (200,401,403). Not an app defect, but Stock Analyser UI may show empty sentiment panels for some tickers."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional UX) DataContext merge logic: when remote state exists but is partial (e.g., only `holdings:[]` posted), remote spreads over seed and produces empty buckets. Consider deep-merging or only accepting remote when it contains a `meta.seedVersion`. This was triggered only by my own backend test POST and is now reset; not user-facing in normal usage.",
+    "(Optional) Stock Analyser: gracefully render 'Sentiment unavailable on free tier' when /news-sentiment returns 401 instead of leaving panel blank."
+  ],
+  "critical_code_review_comments": [
+    "server.py is clean (~150 lines), uses async httpx, excludes `_id`, env-driven Mongo + Finnhub key, proper 401/429/502 handling.",
+    "Frontend uses single localStorage key `it_state` + debounced backend push — robust single-user design.",
+    "All interactive elements have data-testid attributes (verified across Sidebar, Header, Dashboard, Portfolio, Tools, Wisdom, Goals, Stock Analyser, Settings).",
+    "Theme set pre-render via /public/index.html script — no flash on reload (verified).",
+    "Pages are reasonably sized; no file >700 lines observed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (created)",
+    "/app/test_reports/iteration_1.json (created)",
+    "/app/test_reports/pytest/pytest_results.xml (generated)"
+  ],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "100% smoke (all 9 routes + key flows)"},
+  "test_credentials": "None required (single-user app, no auth). Finnhub key already in /app/backend/.env.",
+  "seed_data_creation": "Reset MongoDB app_state to {} after testing (was polluted by overwrite test). Frontend re-seeds 12 holdings + 9 watchlist on first load with empty localStorage.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend state in MongoDB has been reset to empty. Frontend localStorage seeding works. Use REACT_APP_BACKEND_URL=https://wealth-lab-1.preview.emergentagent.com. To test Stock Analyser, use MSFT/AAPL/NVDA — Finnhub free tier ~60 req/min, sleep 1s between calls in tests. news-sentiment & insider-sentiment may legitimately 401 on free tier.",
+  "rca of the issue": "During initial testing, an earlier backend test POSTed `{state:{holdings:[], version:2}}` to /api/state. The frontend's DataContext merge logic (`{...initialState(), ...remote}`) on a fresh browser then overrode seeded holdings with `[]` (watchlist remained from seed since remote omitted that key), producing an empty Portfolio page. This was a TEST-DATA pollution issue, NOT an app bug. Mitigated by POSTing `{state:{}}` to reset MongoDB; verified portfolio renders all 12 seeded holdings on a fresh localStorage load. Optional hardening: only adopt remote state if it contains `meta.seedVersion`."
+}

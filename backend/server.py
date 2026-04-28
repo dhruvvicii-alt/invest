@@ -1,0 +1,149 @@
+"""
+The Investment Terminal — Backend
+Handles single-user state persistence + Finnhub API proxy.
+"""
+from fastapi import FastAPI, APIRouter, HTTPException, Query
+from dotenv import load_dotenv
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+import os
+import logging
+import httpx
+from pathlib import Path
+from pydantic import BaseModel, ConfigDict
+from typing import Optional, Any, Dict
+from datetime import datetime, timezone
+
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / '.env')
+
+mongo_url = os.environ['MONGO_URL']
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ['DB_NAME']]
+
+FINNHUB_DEFAULT_KEY = os.environ.get('FINNHUB_API_KEY', '')
+FINNHUB_BASE = "https://finnhub.io/api/v1"
+
+# Single user (Dhruv). Use a fixed key.
+USER_ID = "dhruv"
+
+app = FastAPI(title="Investment Terminal API")
+api_router = APIRouter(prefix="/api")
+
+
+class StateUpsert(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    state: Dict[str, Any]
+
+
+@api_router.get("/")
+async def root():
+    return {"message": "Investment Terminal API", "version": "1.0.0"}
+
+
+@api_router.get("/state")
+async def get_state():
+    """Fetch the single-user app state. Returns empty dict if none exists yet."""
+    doc = await db.app_state.find_one({"user_id": USER_ID}, {"_id": 0, "user_id": 0})
+    if not doc:
+        return {"state": {}}
+    return {"state": doc.get("state", {})}
+
+
+@api_router.post("/state")
+async def upsert_state(payload: StateUpsert):
+    """Upsert the single-user app state. Frontend pushes the entire state blob."""
+    now = datetime.now(timezone.utc).isoformat()
+    await db.app_state.update_one(
+        {"user_id": USER_ID},
+        {"$set": {"state": payload.state, "updated_at": now}},
+        upsert=True,
+    )
+    return {"ok": True, "updated_at": now}
+
+
+# ============ Finnhub Proxy ============
+
+async def _finnhub_get(endpoint: str, params: dict, user_key: Optional[str] = None):
+    token = user_key or FINNHUB_DEFAULT_KEY
+    if not token:
+        raise HTTPException(status_code=400, detail="No Finnhub API key configured")
+    params = {**params, "token": token}
+    async with httpx.AsyncClient(timeout=10.0) as hc:
+        try:
+            r = await hc.get(f"{FINNHUB_BASE}{endpoint}", params=params)
+        except httpx.RequestError as e:
+            raise HTTPException(status_code=502, detail=f"Finnhub network error: {e}")
+        if r.status_code == 429:
+            raise HTTPException(status_code=429, detail="Finnhub rate limit reached. Wait a minute and retry.")
+        if r.status_code == 401 or r.status_code == 403:
+            raise HTTPException(status_code=401, detail="Invalid or restricted Finnhub API key.")
+        if r.status_code >= 400:
+            raise HTTPException(status_code=r.status_code, detail=f"Finnhub error: {r.text[:200]}")
+        return r.json()
+
+
+@api_router.get("/finnhub/profile")
+async def finnhub_profile(symbol: str, key: Optional[str] = Query(None)):
+    return await _finnhub_get("/stock/profile2", {"symbol": symbol.upper()}, key)
+
+
+@api_router.get("/finnhub/quote")
+async def finnhub_quote(symbol: str, key: Optional[str] = Query(None)):
+    return await _finnhub_get("/quote", {"symbol": symbol.upper()}, key)
+
+
+@api_router.get("/finnhub/metric")
+async def finnhub_metric(symbol: str, key: Optional[str] = Query(None)):
+    return await _finnhub_get("/stock/metric", {"symbol": symbol.upper(), "metric": "all"}, key)
+
+
+@api_router.get("/finnhub/news")
+async def finnhub_news(symbol: str, frm: str = Query(..., alias="from"),
+                      to: str = Query(...), key: Optional[str] = Query(None)):
+    return await _finnhub_get("/company-news", {"symbol": symbol.upper(), "from": frm, "to": to}, key)
+
+
+@api_router.get("/finnhub/news-sentiment")
+async def finnhub_news_sentiment(symbol: str, key: Optional[str] = Query(None)):
+    return await _finnhub_get("/news-sentiment", {"symbol": symbol.upper()}, key)
+
+
+@api_router.get("/finnhub/insider-sentiment")
+async def finnhub_insider(symbol: str, frm: str = Query(..., alias="from"),
+                          to: str = Query(...), key: Optional[str] = Query(None)):
+    return await _finnhub_get("/stock/insider-sentiment", {"symbol": symbol.upper(), "from": frm, "to": to}, key)
+
+
+@api_router.get("/finnhub/recommendation")
+async def finnhub_recommendation(symbol: str, key: Optional[str] = Query(None)):
+    return await _finnhub_get("/stock/recommendation", {"symbol": symbol.upper()}, key)
+
+
+@api_router.get("/finnhub/peers")
+async def finnhub_peers(symbol: str, key: Optional[str] = Query(None)):
+    return await _finnhub_get("/stock/peers", {"symbol": symbol.upper()}, key)
+
+
+@api_router.get("/finnhub/search")
+async def finnhub_search(q: str, key: Optional[str] = Query(None)):
+    return await _finnhub_get("/search", {"q": q}, key)
+
+
+app.include_router(api_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+
+@app.on_event("shutdown")
+async def shutdown_db_client():
+    client.close()
