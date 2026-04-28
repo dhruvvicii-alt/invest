@@ -1,19 +1,26 @@
 import React from "react";
 import { holdingValue, holdingGain, holdingGainPct, fmtMoney, fmtPct } from "@/lib/calculations";
 import { Star, AlertTriangle, Pencil, Trash2 } from "lucide-react";
+import CurrencyFlag from "@/components/CurrencyFlag";
 
 export default function HoldingCard({ h, onEdit, onDelete }) {
   const value = holdingValue(h);
   const gain = holdingGain(h);
   const gainPct = holdingGainPct(h);
   const positive = gain >= 0;
+  const isUSD = (h.currency || "CAD").toUpperCase() === "USD";
 
   const alertHighHit = h.alertHigh != null && h.alertHigh !== "" && h.currentPrice >= parseFloat(h.alertHigh);
   const alertLowHit = h.alertLow != null && h.alertLow !== "" && h.currentPrice <= parseFloat(h.alertLow);
   const hasAlert = alertHighHit || alertLowHit;
 
+  // Flag-based subtle background tint (very light, theme-friendly)
+  const bgTint = isUSD
+    ? "linear-gradient(135deg, rgba(0, 40, 104, 0.06) 0%, rgba(191, 10, 48, 0.04) 100%)"
+    : "linear-gradient(135deg, rgba(213, 43, 30, 0.06) 0%, rgba(213, 43, 30, 0.02) 100%)";
+
   return (
-    <div className="holding-card fade-up" data-testid={`holding-card-${h.ticker}`}>
+    <div className="holding-card fade-up" style={{ background: `${bgTint}, var(--surface)` }} data-testid={`holding-card-${h.ticker}`}>
       {hasAlert && (
         <div className={`alert-pulse ${alertHighHit ? "alert-banner-good" : "alert-banner"}`} style={{ marginBottom: 10, padding: "6px 10px", fontSize: 11 }}>
           <AlertTriangle size={12} style={{ display: "inline", marginRight: 4 }} />
@@ -22,12 +29,13 @@ export default function HoldingCard({ h, onEdit, onDelete }) {
       )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
         <div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <CurrencyFlag currency={h.currency} size={20} />
             <span className="font-heading" style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.02em" }}>{h.ticker}</span>
             <span className="font-mono" style={{ fontSize: 10, color: "var(--muted)" }}>{h.exchange}</span>
-            <span className="font-mono" style={{ fontSize: 10, color: "var(--muted)" }}>· {h.currency}</span>
+            <span className="font-mono" style={{ fontSize: 10, color: isUSD ? "var(--blue)" : "var(--red)", fontWeight: 600 }}>· {h.currency}</span>
           </div>
-          <div className="text-muted-2" style={{ fontSize: 12, fontFamily: "var(--font-body)" }}>{h.name}</div>
+          <div className="text-muted-2" style={{ fontSize: 12, fontFamily: "var(--font-body)", marginTop: 4 }}>{h.name}</div>
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           <button className="btn btn-ghost" style={{ padding: 4 }} onClick={() => onEdit?.(h)} data-testid={`edit-${h.ticker}`} aria-label="Edit">

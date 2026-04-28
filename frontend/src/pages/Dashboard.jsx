@@ -3,9 +3,10 @@ import { useData } from "@/context/DataContext";
 import KpiCard from "@/components/KpiCard";
 import { portfolioStats, sectorAllocations, currencySplit, heatColor, holdingValue, holdingGainPct, fmtMoney, fmtPct, compoundSeries, fmtNum } from "@/lib/calculations";
 import { dailyQuote, JOURNAL_PROMPTS } from "@/data/quotes";
-import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, BarChart, Bar } from "recharts";
+import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, BarChart, Bar, AreaChart, Area, ReferenceLine } from "recharts";
 import { Slider } from "@/components/ui/slider";
 import { Plus, ScrollText } from "lucide-react";
+import BenchmarkCard from "@/components/BenchmarkCard";
 import { toast } from "sonner";
 
 const COLORS = ["#fbbf24", "#4ade80", "#60a5fa", "#f87171", "#a78bfa", "#22d3ee", "#fb923c", "#34d399", "#f472b6", "#facc15"];
@@ -228,9 +229,39 @@ export default function Dashboard() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+              {/* Drawdown chart */}
+              {(state.netWorthLog || []).length > 1 && (() => {
+                let peak = 0;
+                const dd = state.netWorthLog.map((s) => {
+                  peak = Math.max(peak, s.value);
+                  const drawdown = peak ? ((s.value - peak) / peak) * 100 : 0;
+                  return { date: s.date, drawdown: parseFloat(drawdown.toFixed(2)) };
+                });
+                const maxDd = Math.min(...dd.map((d) => d.drawdown));
+                return (
+                  <div style={{ marginTop: 14 }}>
+                    <div className="kpi-label" style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span>Drawdown</span>
+                      <span style={{ color: "var(--red)" }}>Max: {maxDd.toFixed(1)}%</span>
+                    </div>
+                    <div style={{ height: 80, marginTop: 4 }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={dd}>
+                          <XAxis dataKey="date" hide />
+                          <YAxis stroke="var(--muted)" fontSize={9} tickFormatter={(v) => `${v}%`} />
+                          <RTooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }} formatter={(v) => `${v}%`} />
+                          <ReferenceLine y={0} stroke="var(--muted)" strokeDasharray="3 3" />
+                          <Area type="monotone" dataKey="drawdown" stroke="var(--red)" fill="var(--red)" fillOpacity={0.18} strokeWidth={2} />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                );
+              })()}
               <div style={{ marginTop: 8, fontSize: 11, color: "var(--muted-2)" }}>
                 Latest: {fmtMoney(state.netWorthLog[state.netWorthLog.length - 1]?.value)}
               </div>
+              <BenchmarkCard state={state} />
             </>
           )}
         </div>

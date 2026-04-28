@@ -1,3 +1,13 @@
+/* Spin keyframes for refresh icon */
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 /* App-level layout helpers */
 .app-shell {
     display: grid;
@@ -211,6 +221,33 @@
     }
     .top-nav {
         display: flex !important;
+        position: fixed !important;
+        bottom: 0 !important;
+        top: auto !important;
+        left: 0;
+        right: 0;
+        height: 56px !important;
+        padding: 0 12px !important;
+        z-index: 60;
+        background: var(--bg) !important;
+        border-top: 1px solid var(--border);
+        border-bottom: none !important;
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.2);
+    }
+    .top-nav .nav-link {
+        flex-direction: column !important;
+        gap: 2px !important;
+        padding: 6px 8px !important;
+        font-size: 10px !important;
+        flex: 1;
+        text-align: center;
+        justify-content: center;
+    }
+    .top-nav .nav-link span {
+        font-size: 10px !important;
+    }
+    .page-content {
+        padding-bottom: 80px !important;
     }
 }
 

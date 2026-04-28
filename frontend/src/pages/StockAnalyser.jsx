@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useData } from "@/context/DataContext";
 import * as fh from "@/lib/finnhub";
 import { fmtMoney, fmtPct, fmtNum, todayStr } from "@/lib/calculations";
-import { Search, AlertCircle, TrendingUp, TrendingDown } from "lucide-react";
+import { Search, AlertCircle, TrendingUp, TrendingDown, Radio } from "lucide-react";
 import { toast } from "sonner";
 
 const QUESTIONS = [
@@ -33,6 +33,38 @@ export default function StockAnalyser() {
   const [loading, setLoading] = useState(false);
   const [answers, setAnswers] = useState({});
   const [showVerdict, setShowVerdict] = useState(false);
+  const [livePrice, setLivePrice] = useState(null);
+  const [wsActive, setWsActive] = useState(false);
+  const wsRef = useRef(null);
+
+  // WebSocket: live trades for the loaded symbol
+  useEffect(() => {
+    if (!data?.symbol) return;
+    const key = state.settings?.finnhubKey || "d7oesb9r01qsb7belvcgd7oesb9r01qsb7belvd0";
+    const ws = new WebSocket(`wss://ws.finnhub.io?token=${key}`);
+    wsRef.current = ws;
+    ws.onopen = () => {
+      setWsActive(true);
+      ws.send(JSON.stringify({ type: "subscribe", symbol: data.symbol }));
+    };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "trade" && msg.data && msg.data.length > 0) {
+          const last = msg.data[msg.data.length - 1];
+          setLivePrice({ p: last.p, t: last.t, v: last.v });
+        }
+      } catch (e) {}
+    };
+    ws.onclose = () => setWsActive(false);
+    ws.onerror = () => setWsActive(false);
+    return () => {
+      try { ws.send(JSON.stringify({ type: "unsubscribe", symbol: data.symbol })); } catch (e) {}
+      ws.close();
+      setLivePrice(null);
+      setWsActive(false);
+    };
+  }, [data?.symbol, state.settings?.finnhubKey]);
 
   const lookup = async () => {
     const s = symbol.trim().toUpperCase();
@@ -151,11 +183,18 @@ export default function StockAnalyser() {
               </div>
               {data.quote && (
                 <div style={{ textAlign: "right" }}>
-                  <div className="font-mono tabular" style={{ fontSize: 36, fontWeight: 700 }}>${fmtNum(data.quote.c, 2)}</div>
+                  <div className="font-mono tabular" style={{ fontSize: 36, fontWeight: 700, color: livePrice ? "var(--green)" : "var(--text)" }} data-testid="analyser-price">
+                    ${fmtNum(livePrice?.p ?? data.quote.c, 2)}
+                  </div>
                   <div className="font-mono tabular" style={{ fontSize: 14, color: data.quote.dp >= 0 ? "var(--green)" : "var(--red)" }}>
                     {data.quote.dp >= 0 ? <TrendingUp size={12} style={{ display: "inline" }} /> : <TrendingDown size={12} style={{ display: "inline" }} />} {fmtNum(data.quote.d, 2)} ({fmtPct(data.quote.dp)})
                   </div>
                   <div className="text-muted-2" style={{ fontSize: 11 }}>O {fmtNum(data.quote.o)} · H {fmtNum(data.quote.h)} · L {fmtNum(data.quote.l)}</div>
+                  {wsActive && (
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: 4, marginTop: 4, fontSize: 10, color: "var(--green)", fontFamily: "var(--font-mono)" }} data-testid="ws-indicator">
+                      <Radio size={10} className="alert-pulse" /> LIVE {livePrice?.t ? new Date(livePrice.t).toLocaleTimeString("en-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

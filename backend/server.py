@@ -1,14 +1,18 @@
 """
 The Investment Terminal — Backend
-Handles single-user state persistence + Finnhub API proxy.
+Handles single-user state persistence + Finnhub API proxy + portfolio screenshot OCR.
 """
-from fastapi import FastAPI, APIRouter, HTTPException, Query
+from fastapi import FastAPI, APIRouter, HTTPException, Query, UploadFile, File
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 import httpx
+import base64
+import json
+import uuid
+import re
 from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 from typing import Optional, Any, Dict
@@ -128,6 +132,97 @@ async def finnhub_peers(symbol: str, key: Optional[str] = Query(None)):
 @api_router.get("/finnhub/search")
 async def finnhub_search(q: str, key: Optional[str] = Query(None)):
     return await _finnhub_get("/search", {"q": q}, key)
+
+
+# ============ Portfolio Screenshot OCR (Claude Sonnet 4.5 vision) ============
+
+@api_router.post("/parse-portfolio")
+async def parse_portfolio(file: UploadFile = File(...)):
+    """Upload a brokerage screenshot; Claude vision extracts structured holdings."""
+    emergent_key = os.environ.get('EMERGENT_LLM_KEY', '')
+    if not emergent_key:
+        raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY not configured")
+
+    contents = await file.read()
+    if len(contents) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image too large (max 8MB)")
+
+    b64 = base64.b64encode(contents).decode("utf-8")
+
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+    except ImportError:
+        raise HTTPException(status_code=500, detail="emergentintegrations not installed")
+
+    system = (
+        "You extract investment portfolio data from brokerage screenshots (Wealthsimple, Questrade, "
+        "Interactive Brokers, etc.). You only return JSON — no prose, no markdown fences."
+    )
+
+    chat = LlmChat(
+        api_key=emergent_key,
+        session_id=str(uuid.uuid4()),
+        system_message=system,
+    ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+
+    prompt = (
+        "Look at this portfolio screenshot. Extract every visible holding into a JSON array. "
+        "For each holding return EXACTLY these fields: "
+        "{ticker, name, shares, avgCost, currentPrice, currency, exchange, sector}. "
+        "Rules: \n"
+        "- ticker: uppercase symbol only\n"
+        "- name: full company name if visible, else empty string\n"
+        "- shares: number (decimals OK; null if unreadable)\n"
+        "- avgCost: per-share average cost in the position's currency; null if unreadable\n"
+        "- currentPrice: current per-share market price; null if unreadable\n"
+        "- currency: 'CAD' for TSX/TSXV/Canadian, 'USD' for NASDAQ/NYSE/AMEX. Default 'CAD' if uncertain on a TSX-style ticker.\n"
+        "- exchange: 'TSX', 'TSXV', 'NASDAQ', 'NYSE' or '' if unsure\n"
+        "- sector: best-guess sector (e.g., 'Technology', 'Financials', 'Energy'); empty string if unsure\n"
+        "If a row is a cash/CASH entry, skip it. "
+        "Return ONLY a JSON array — example: "
+        '[{"ticker":"MSFT","name":"Microsoft","shares":15,"avgCost":380,"currentPrice":428,"currency":"USD","exchange":"NASDAQ","sector":"Technology"}]'
+    )
+
+    user_message = UserMessage(
+        text=prompt,
+        file_contents=[ImageContent(image_base64=b64)],
+    )
+
+    try:
+        response = await chat.send_message(user_message)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Vision LLM error: {e}")
+
+    text = (response or "").strip()
+    # Strip markdown fences if present
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    # Find first '[' and last ']' to be defensive
+    first = text.find("[")
+    last = text.rfind("]")
+    if first >= 0 and last > first:
+        text = text[first:last + 1]
+
+    try:
+        holdings = json.loads(text)
+        if not isinstance(holdings, list):
+            raise ValueError("expected array")
+        # Coerce numeric fields
+        for h in holdings:
+            for f in ("shares", "avgCost", "currentPrice"):
+                if f in h and h[f] is not None:
+                    try:
+                        h[f] = float(h[f])
+                    except (TypeError, ValueError):
+                        h[f] = None
+            h.setdefault("name", "")
+            h.setdefault("currency", "CAD")
+            h.setdefault("exchange", "")
+            h.setdefault("sector", "")
+        return {"holdings": holdings}
+    except Exception as e:
+        return {"holdings": [], "error": f"Could not parse vision LLM response: {e}", "raw": response[:1000]}
 
 
 app.include_router(api_router)

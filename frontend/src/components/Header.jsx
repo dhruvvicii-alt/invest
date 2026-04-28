@@ -2,13 +2,16 @@ import React, { useEffect, useState } from "react";
 import { useData } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { portfolioStats, fmtMoney } from "@/lib/calculations";
-import { Palette, Flame } from "lucide-react";
+import { refreshAllPrices } from "@/lib/refreshPrices";
+import { Palette, Flame, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 
 export default function Header() {
-  const { state } = useData();
+  const { state, update } = useData();
   const { theme, setTheme, themes } = useTheme();
   const [now, setNow] = useState(new Date());
   const [showPicker, setShowPicker] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
@@ -17,6 +20,23 @@ export default function Header() {
 
   const stats = portfolioStats(state.holdings || []);
   const streak = state.streak?.count || 0;
+
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    const t = toast.loading(`Refreshing prices…`);
+    try {
+      const updated = await refreshAllPrices(state.holdings || [], state, (i, n, sym) => {
+        toast.loading(`Refreshing ${sym} (${i}/${n})…`, { id: t });
+      });
+      update({ holdings: updated });
+      toast.success(`Updated ${updated.length} holdings`, { id: t });
+    } catch (e) {
+      toast.error("Refresh failed: " + (e.message || "unknown"), { id: t });
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const tlabel = (t) =>
     t === "dark-mesh" ? "Dark Mesh" : t === "claude-warm" ? "Claude Warm" : "Perplexity Light";
@@ -47,6 +67,18 @@ export default function Header() {
         <div className="streak" data-testid="streak-badge">
           <Flame size={12} strokeWidth={2} /> {streak}
         </div>
+        <button
+          className="btn btn-ghost"
+          onClick={refresh}
+          disabled={refreshing}
+          data-testid="refresh-prices-btn"
+          aria-label="Refresh prices"
+          title="Refresh all prices via Finnhub"
+          style={{ display: "flex", alignItems: "center", gap: 6 }}
+        >
+          <RefreshCw size={14} strokeWidth={1.6} className={refreshing ? "alert-pulse" : ""} style={refreshing ? { animation: "spin 1s linear infinite" } : {}} />
+          <span style={{ fontSize: 11, fontFamily: "var(--font-mono)" }}>{refreshing ? "Refreshing" : "Refresh"}</span>
+        </button>
         <div style={{ position: "relative" }}>
           <button
             className="btn btn-ghost"

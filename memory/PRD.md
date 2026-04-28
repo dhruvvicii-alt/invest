@@ -37,3 +37,23 @@ Personal single-user investment terminal for Dhruv (25, Montreal mech-eng studen
 - P2: Portfolio benchmarking vs XEQT total return
 - P2: Drawdown chart on net-worth log
 - P2: Mobile bottom-tab nav refinement
+
+## Iteration 2 — Feature Additions (April 28, 2026)
+- **Refresh Prices** button in header — sequentially calls Finnhub `/quote` for every holding (auto-suffixes `.TO` for TSX/TSXV), updates `currentPrice` with progress toast.
+- **Wealthsimple Screenshot Import** — `/api/parse-portfolio` POST endpoint uses Claude Sonnet 4.5 vision (via emergentintegrations) to extract `{ticker, name, shares, avgCost, currentPrice, currency, exchange, sector}` from any brokerage screenshot. Frontend dialog shows editable preview table → "Add Selected" or "Replace All". Manual Add Holding still available.
+- **CAD / USD flag** on every HoldingCard (inline SVG, no emoji) + subtle CAD-red / USD-blue background tint for instant visual recall.
+- **Live WebSocket quote** on Stock Analyser — connects to `wss://ws.finnhub.io`, subscribes to the looked-up symbol, displays "LIVE" badge + last trade time, updates the price tile in real time.
+- **Drawdown chart** on Dashboard net-worth log + max-drawdown KPI.
+- **XEQT benchmark card** below net-worth log — compares portfolio total return % vs. XEQT.TO with Δ-alpha indicator.
+- **Mobile bottom-tab bar** — sidebar collapses below 880px, top nav becomes a fixed bottom tab bar (column-stacked icon + label, drop shadow).
+
+## Files Added
+- `/app/frontend/src/components/CurrencyFlag.jsx`
+- `/app/frontend/src/components/ScreenshotImport.jsx`
+- `/app/frontend/src/components/BenchmarkCard.jsx`
+- `/app/frontend/src/lib/refreshPrices.js`
+
+## Backlog
+- P2: Multi-screenshot batch upload (e.g., paginated brokerage views)
+- P2: Persist benchmark baseline so XEQT compares since user's first snapshot, not just today's daily move
+- P3: PWA install + Apple Watch shortcut for "Snap Net Worth"

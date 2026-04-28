@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useData } from "@/context/DataContext";
 import HoldingCard from "@/components/HoldingCard";
+import ScreenshotImport from "@/components/ScreenshotImport";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { fmtMoney } from "@/lib/calculations";
 
@@ -22,6 +23,7 @@ export default function Portfolio() {
   const [showWatch, setShowWatch] = useState(false);
   const [editWatch, setEditWatch] = useState(null);
   const [watchOpen, setWatchOpen] = useState(false);
+  const [shotOpen, setShotOpen] = useState(false);
 
   const startNew = () => { setEditing(blankHolding()); setOpen(true); };
   const startEdit = (h) => { setEditing({ ...h }); setOpen(true); };
@@ -70,10 +72,17 @@ export default function Portfolio() {
           <div className="page-title">My Portfolio</div>
           <div className="page-subtitle">{(state.holdings || []).length} holdings · {fmtMoney((state.holdings || []).reduce((s, h) => s + (h.shares * h.currentPrice), 0))} total value</div>
         </div>
-        <button className="btn btn-primary" onClick={startNew} data-testid="add-holding-btn">
-          <Plus size={14} style={{ display: "inline", marginRight: 6 }} /> Add Holding
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="btn" onClick={() => setShotOpen(true)} data-testid="screenshot-import-btn">
+            <Sparkles size={14} style={{ display: "inline", marginRight: 6 }} /> Upload Screenshot
+          </button>
+          <button className="btn btn-primary" onClick={startNew} data-testid="add-holding-btn">
+            <Plus size={14} style={{ display: "inline", marginRight: 6 }} /> Add Holding
+          </button>
+        </div>
       </div>
+
+      <ScreenshotImport open={shotOpen} onOpenChange={setShotOpen} />
 
       {BUCKETS.map((b) => (
         <div key={b} data-testid={`bucket-${b.replace(/\s+/g, "-").toLowerCase()}`}>
