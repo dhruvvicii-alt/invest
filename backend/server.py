@@ -153,6 +153,110 @@ async def finnhub_snapshot(symbol: str, key: Optional[str] = Query(None)):
     }
 
 
+# ============ Yahoo Finance Proxy (TSX support, no key required) ============
+
+YAHOO_BASE = "https://query1.finance.yahoo.com"
+YAHOO_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "application/json,text/plain,*/*",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+YAHOO_DEFAULT_MODULES = ",".join([
+    "price",
+    "summaryDetail",
+    "financialData",
+    "defaultKeyStatistics",
+    "assetProfile",
+    "earnings",
+    "recommendationTrend",
+])
+
+# Yahoo crumb cache — single-process memory (refreshes when stale)
+_yahoo_crumb_cache: Dict[str, Any] = {"cookies": None, "crumb": None}
+
+
+async def _yahoo_get_crumb_and_cookies(force: bool = False):
+    """Fetch a Yahoo crumb + matching cookies. Cached in-process."""
+    if not force and _yahoo_crumb_cache.get("crumb") and _yahoo_crumb_cache.get("cookies"):
+        return _yahoo_crumb_cache["cookies"], _yahoo_crumb_cache["crumb"]
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as hc:
+        # Step 1: get cookies via the anonymous consent endpoint
+        try:
+            r1 = await hc.get("https://fc.yahoo.com", headers=YAHOO_HEADERS)
+        except httpx.RequestError:
+            r1 = None
+        cookies = dict(hc.cookies) if hc.cookies else {}
+        if not cookies:
+            try:
+                r1b = await hc.get("https://finance.yahoo.com", headers=YAHOO_HEADERS)
+                cookies = dict(hc.cookies)
+            except httpx.RequestError:
+                pass
+        # Step 2: fetch crumb (passing cookies via the same client)
+        try:
+            r2 = await hc.get(f"{YAHOO_BASE}/v1/test/getcrumb", headers=YAHOO_HEADERS)
+            crumb = r2.text.strip()
+        except httpx.RequestError as e:
+            raise HTTPException(status_code=502, detail=f"Yahoo crumb fetch failed: {e}")
+        if not crumb or len(crumb) > 64 or " " in crumb:
+            raise HTTPException(status_code=502, detail="Could not obtain Yahoo crumb")
+        _yahoo_crumb_cache["cookies"] = dict(hc.cookies)
+        _yahoo_crumb_cache["crumb"] = crumb
+        return _yahoo_crumb_cache["cookies"], crumb
+
+
+async def _yahoo_call(url: str, params: dict, retries: int = 1):
+    cookies, crumb = await _yahoo_get_crumb_and_cookies()
+    params = {**params, "crumb": crumb}
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, cookies=cookies) as hc:
+        try:
+            r = await hc.get(url, headers=YAHOO_HEADERS, params=params)
+        except httpx.RequestError as e:
+            raise HTTPException(status_code=502, detail=f"Yahoo network error: {e}")
+        # Crumb expired? refresh & retry once
+        if r.status_code in (401, 403) and retries > 0:
+            await _yahoo_get_crumb_and_cookies(force=True)
+            return await _yahoo_call(url, {k: v for k, v in params.items() if k != "crumb"}, retries=0)
+        if r.status_code == 404:
+            raise HTTPException(status_code=404, detail="Symbol not found on Yahoo")
+        if r.status_code >= 400:
+            raise HTTPException(status_code=r.status_code, detail=f"Yahoo error: {r.text[:200]}")
+        try:
+            return r.json()
+        except Exception:
+            raise HTTPException(status_code=502, detail="Invalid Yahoo response")
+
+
+@api_router.get("/yahoo/quote-summary")
+async def yahoo_quote_summary(symbol: str, modules: Optional[str] = Query(None)):
+    """Proxies Yahoo Finance quoteSummary. Used for TSX (.TO) tickers + fundamentals."""
+    sym = symbol.strip()
+    if not sym:
+        raise HTTPException(status_code=400, detail="symbol required")
+    mods = modules or YAHOO_DEFAULT_MODULES
+    url = f"{YAHOO_BASE}/v10/finance/quoteSummary/{sym}"
+    data = await _yahoo_call(url, {"modules": mods})
+    result = (data.get("quoteSummary") or {}).get("result") or []
+    if not result:
+        err = (data.get("quoteSummary") or {}).get("error") or {}
+        raise HTTPException(status_code=404, detail=err.get("description") or f"No data for {sym}")
+    return {"symbol": sym, "result": result[0]}
+
+
+@api_router.get("/yahoo/quote")
+async def yahoo_quote(symbol: str):
+    """Lightweight quote for TSX tickers (price-only)."""
+    sym = symbol.strip()
+    url = f"{YAHOO_BASE}/v7/finance/quote"
+    data = await _yahoo_call(url, {"symbols": sym})
+    results = (data.get("quoteResponse") or {}).get("result") or []
+    if not results:
+        raise HTTPException(status_code=404, detail=f"No quote for {sym}")
+    return results[0]
+
+
 # ============ Portfolio Screenshot OCR (Claude Sonnet 4.5 vision) ============
 
 @api_router.post("/parse-portfolio")
