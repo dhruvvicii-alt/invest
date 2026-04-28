@@ -44,6 +44,18 @@ export const initialState = () => ({
   tfsaRoom: 51637,
   tfsaContributed: 1784,
   streak: { lastOpenDate: null, count: 0 },
+  // Lock + profile
+  lock: {
+    enabled: false, // becomes true once passcode is set
+    passcodeHash: null, // SHA-256 hex
+    idleMinutes: 15,
+  },
+  profile: {
+    name: "Dhruv",
+    photo: null, // base64 data URL or Google picture URL
+    email: null, // populated if Google-linked
+    googleLinked: false,
+  },
   settings: {
     finnhubKey: "",
     fxRate: 1.36, // USD->CAD

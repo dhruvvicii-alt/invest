@@ -3,7 +3,8 @@ import { useData } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { downloadJson, downloadCsv } from "@/lib/storage";
 import { todayStr } from "@/lib/calculations";
-import { Eye, EyeOff, Upload, Download, RotateCcw, Save } from "lucide-react";
+import { sha256Hex } from "@/lib/crypto";
+import { Eye, EyeOff, Upload, Download, RotateCcw, Save, Camera, Lock, LogIn, LogOut, X } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Settings() {
@@ -17,6 +18,53 @@ export default function Settings() {
   const [tfsaContrib, setTfsaContrib] = useState(state.tfsaContributed || 1784);
   const fileInput = useRef(null);
   const csvInput = useRef(null);
+  const photoInput = useRef(null);
+  const [pin1, setPin1] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [idleMins, setIdleMins] = useState(state.lock?.idleMinutes || 15);
+
+  const setPasscode = async () => {
+    if (!/^\d{4}$/.test(pin1)) { toast.error("Passcode must be 4 digits"); return; }
+    if (pin1 !== pin2) { toast.error("Codes don't match"); return; }
+    const hash = await sha256Hex(pin1);
+    update({ lock: { ...(state.lock || {}), enabled: true, passcodeHash: hash, idleMinutes: parseInt(idleMins) || 15 } });
+    setPin1(""); setPin2("");
+    toast.success("Passcode set — you'll be asked for it next reload");
+  };
+
+  const removePasscode = () => {
+    if (!window.confirm("Remove passcode lock? The app will open without one.")) return;
+    update({ lock: { enabled: false, passcodeHash: null, idleMinutes: 15 } });
+    toast.success("Passcode removed");
+  };
+
+  const updateIdle = () => {
+    update({ lock: { ...(state.lock || {}), idleMinutes: parseInt(idleMins) || 15 } });
+    toast.success("Idle timeout updated");
+  };
+
+  const uploadPhoto = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (f.size > 1024 * 1024) { toast.error("Photo must be < 1MB"); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      update({ profile: { ...(state.profile || {}), photo: ev.target.result, googleLinked: false } });
+      toast.success("Profile photo updated");
+    };
+    reader.readAsDataURL(f);
+  };
+
+  const removePhoto = () => {
+    update({ profile: { ...(state.profile || {}), photo: null, googleLinked: false, email: null } });
+    toast.success("Photo removed");
+  };
+
+  const startGoogleSignIn = () => {
+    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
+    const redirectUrl = window.location.origin + "/settings";
+    window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+  };
 
   const saveSettings = () => {
     update({
@@ -98,6 +146,90 @@ export default function Settings() {
     <div data-testid="settings-page">
       <div className="page-title">Settings</div>
       <div className="page-subtitle">Configure your terminal.</div>
+
+      <div className="surface" style={{ padding: 24, marginBottom: 18 }} data-testid="profile-section">
+        <h3 className="font-heading" style={{ fontSize: 18, marginBottom: 12 }}>Profile & Lock Screen</h3>
+        <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ position: "relative" }}>
+            <div className="lock-avatar" style={{ width: 80, height: 80, boxShadow: "none" }}>
+              {state.profile?.photo ? (
+                <img src={state.profile.photo} alt="profile" style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} />
+              ) : (
+                <div className="font-heading" style={{ fontSize: 30, fontWeight: 700, color: "var(--accent)" }}>
+                  {(state.profile?.name || "D").charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+          </div>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div className="kpi-label">Name</div>
+            <input className="it-input" value={state.profile?.name || ""} onChange={(e) => update({ profile: { ...(state.profile || {}), name: e.target.value } })} data-testid="profile-name" />
+            {state.profile?.email && (
+              <div className="text-muted-2" style={{ fontSize: 11, marginTop: 6 }}>
+                Linked via Google: {state.profile.email}
+              </div>
+            )}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+          <button className="btn" onClick={() => photoInput.current?.click()} data-testid="upload-photo">
+            <Camera size={14} /> Upload Photo
+          </button>
+          <input ref={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={uploadPhoto} />
+          {state.profile?.photo && (
+            <button className="btn btn-ghost" onClick={removePhoto}><X size={14} /> Remove Photo</button>
+          )}
+          {state.profile?.googleLinked ? (
+            <button className="btn btn-ghost" onClick={() => update({ profile: { ...(state.profile || {}), googleLinked: false, email: null } })} data-testid="disconnect-google">
+              <LogOut size={14} /> Disconnect Google
+            </button>
+          ) : (
+            <button className="btn" onClick={startGoogleSignIn} data-testid="connect-google">
+              <LogIn size={14} /> Sign in with Google
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="surface" style={{ padding: 24, marginBottom: 18 }} data-testid="passcode-section">
+        <h3 className="font-heading" style={{ fontSize: 18, marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
+          <Lock size={16} /> Passcode Lock
+        </h3>
+        {state.lock?.passcodeHash ? (
+          <div>
+            <div className="alert-banner-good" style={{ marginBottom: 14 }}>
+              Lock is active. App locks on every reload + after {state.lock.idleMinutes || 15} min of inactivity.
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "end" }}>
+              <div>
+                <label className="kpi-label">Idle lock (minutes)</label>
+                <input className="it-input" type="number" min="1" max="240" value={idleMins} onChange={(e) => setIdleMins(e.target.value)} data-testid="idle-mins" />
+              </div>
+              <button className="btn" onClick={updateIdle}>Update</button>
+              <button className="btn btn-danger" onClick={removePasscode} data-testid="remove-passcode">Remove Passcode</button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <p className="text-muted-2" style={{ fontSize: 13, marginBottom: 12 }}>Set a 4-digit passcode. App will lock on every reload + idle timeout.</p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 10, alignItems: "end" }}>
+              <div>
+                <label className="kpi-label">New 4-digit code</label>
+                <input className="it-input" type="password" maxLength={4} value={pin1} onChange={(e) => setPin1(e.target.value.replace(/\D/g, ""))} data-testid="new-pin" />
+              </div>
+              <div>
+                <label className="kpi-label">Confirm</label>
+                <input className="it-input" type="password" maxLength={4} value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, ""))} data-testid="confirm-pin" />
+              </div>
+              <div>
+                <label className="kpi-label">Idle (min)</label>
+                <input className="it-input" type="number" min="1" value={idleMins} onChange={(e) => setIdleMins(e.target.value)} />
+              </div>
+              <button className="btn btn-primary" onClick={setPasscode} data-testid="set-passcode">Set Passcode</button>
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="surface" style={{ padding: 24, marginBottom: 18 }}>
         <h3 className="font-heading" style={{ fontSize: 18, marginBottom: 12 }}>Theme</h3>

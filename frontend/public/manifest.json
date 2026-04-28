@@ -1,0 +1,47 @@
+{
+  "short_name": "Investment Terminal",
+  "name": "The Investment Terminal",
+  "description": "Dhruv's personal investing platform — portfolio, journal, tools, academy.",
+  "icons": [
+    {
+      "src": "favicon.ico",
+      "sizes": "64x64",
+      "type": "image/x-icon"
+    }
+  ],
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0e0e0e",
+  "background_color": "#0e0e0e",
+  "shortcuts": [
+    {
+      "name": "Snap Net Worth",
+      "short_name": "Snap",
+      "description": "Capture today's portfolio value",
+      "url": "/?action=snap",
+      "icons": [{ "src": "favicon.ico", "sizes": "64x64" }]
+    },
+    {
+      "name": "Refresh Prices",
+      "short_name": "Refresh",
+      "description": "Update all holdings with live prices",
+      "url": "/portfolio?action=refresh",
+      "icons": [{ "src": "favicon.ico", "sizes": "64x64" }]
+    },
+    {
+      "name": "Log a Trade",
+      "short_name": "Trade",
+      "description": "Log a new buy or sell",
+      "url": "/journal?action=new",
+      "icons": [{ "src": "favicon.ico", "sizes": "64x64" }]
+    },
+    {
+      "name": "Today's Quote",
+      "short_name": "Quote",
+      "description": "Open Wisdom Corner",
+      "url": "/wisdom",
+      "icons": [{ "src": "favicon.ico", "sizes": "64x64" }]
+    }
+  ]
+}

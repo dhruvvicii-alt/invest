@@ -225,6 +225,33 @@ async def parse_portfolio(file: UploadFile = File(...)):
         return {"holdings": [], "error": f"Could not parse vision LLM response: {e}", "raw": response[:1000]}
 
 
+# ============ Google Auth (single-user identity, no JWT) ============
+# REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
+
+@api_router.get("/auth/google")
+async def auth_google(session_id: str):
+    """Exchange Emergent session_id → user identity (name, email, picture).
+    Single-user local app: we just need the profile data, no DB session needed."""
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id required")
+    async with httpx.AsyncClient(timeout=10.0) as hc:
+        try:
+            r = await hc.get(
+                "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+                headers={"X-Session-ID": session_id},
+            )
+        except httpx.RequestError as e:
+            raise HTTPException(status_code=502, detail=f"Auth network error: {e}")
+        if r.status_code != 200:
+            raise HTTPException(status_code=401, detail="Invalid session")
+        data = r.json()
+        return {
+            "name": data.get("name"),
+            "email": data.get("email"),
+            "picture": data.get("picture"),
+        }
+
+
 app.include_router(api_router)
 
 app.add_middleware(

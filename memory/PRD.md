@@ -57,3 +57,23 @@ Personal single-user investment terminal for Dhruv (25, Montreal mech-eng studen
 - P2: Multi-screenshot batch upload (e.g., paginated brokerage views)
 - P2: Persist benchmark baseline so XEQT compares since user's first snapshot, not just today's daily move
 - P3: PWA install + Apple Watch shortcut for "Snap Net Worth"
+
+## Iteration 3 — Lock Screen + Multi-Screenshot + PWA (April 28, 2026)
+- **Premium Lock Screen** — iPhone-style 4-digit passcode pad with dynamic dot fill animation, shake-on-wrong, time-based greeting ("Good morning/afternoon/evening, {Name}"), profile photo with gold glow, Buffett quote at bottom. Built in `/app/frontend/src/components/LockScreen.jsx`.
+- **Lock behavior** — locks on every reload (after passcode is set) AND after configurable idle timeout (default 15 min). Activity tracking on mousedown/keydown/touchstart/scroll. Implemented in `LockGate.jsx`.
+- **Profile** — name, profile photo (base64 in localStorage, max 1MB), email (when Google-linked).
+- **Google Sign-In via Emergent Auth** — backend `/api/auth/google?session_id=...` exchanges Emergent session_id for user identity. Frontend redirects to `auth.emergentagent.com`, processes hash callback synchronously in LockGate, stores name + photo + email. No DB session table — single-user identity only.
+- **Multi-Screenshot Upload** — ScreenshotImport.jsx now accepts multiple files, parses each through `/api/parse-portfolio` sequentially with progress bar, dedupes by ticker (later page wins), shows merged editable preview table.
+- **Replace = Default** — primary button is "Refresh Portfolio (Replace All)" with confirm dialog. Secondary "Add Without Replacing" appends only new tickers.
+- **PWA** — `/app/frontend/public/manifest.json` with home-screen shortcuts (Snap Net Worth, Refresh Prices, Log Trade, Today's Quote). `apple-mobile-web-app-*` meta tags + manifest link in `index.html` enable Add-to-Home-Screen on Pixel 9 Pro and iOS.
+
+## Files Added
+- `/app/frontend/src/components/LockScreen.jsx`
+- `/app/frontend/src/components/LockGate.jsx`
+- `/app/frontend/src/lib/crypto.js`
+- `/app/frontend/public/manifest.json`
+
+## Backlog
+- P3: PWA shortcut deep-linking (?action=snap, ?action=refresh, ?action=new) — handlers in target pages
+- P3: Biometric unlock (Web Authentication API) on supported devices
+- P3: Trade-diff view across consecutive screenshots → auto-log to Trade Journal
