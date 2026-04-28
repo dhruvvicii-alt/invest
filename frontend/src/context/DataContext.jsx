@@ -13,12 +13,13 @@ export function DataProvider({ children }) {
     let cancelled = false;
     (async () => {
       const remote = await fetchRemoteState();
-      if (!cancelled && remote && Object.keys(remote).length > 0) {
-        // Prefer remote if local is empty/seed
+      if (!cancelled && remote && remote.meta && remote.meta.seedVersion) {
+        // Only adopt remote when it's a real serialized state (has meta.seedVersion).
+        // Partial states (e.g., from external API tests) won't accidentally wipe seed data.
         const local = readLocal();
         if (!local) {
-          setState({ ...initialState(), ...remote });
-          writeLocal({ ...initialState(), ...remote });
+          setState(remote);
+          writeLocal(remote);
         }
       }
       setHydrated(true);
