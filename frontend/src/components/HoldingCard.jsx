@@ -1,6 +1,7 @@
 import React from "react";
 import { holdingValue, holdingGain, holdingGainPct, fmtMoney, fmtPct } from "@/lib/calculations";
-import { Star, AlertTriangle, Pencil, Trash2 } from "lucide-react";
+import { signalColor } from "@/lib/quantScore";
+import { Star, AlertTriangle, Pencil, Trash2, Activity } from "lucide-react";
 import CurrencyFlag from "@/components/CurrencyFlag";
 
 export default function HoldingCard({ h, onEdit, onDelete }) {
@@ -91,9 +92,20 @@ export default function HoldingCard({ h, onEdit, onDelete }) {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
         {h.sector && <span className="chip">{h.sector}</span>}
         {h.sleepTest && <span className="chip green">SLEEP TEST ✓</span>}
+        {h.enrichment?.signal && (
+          <span
+            className="chip"
+            title={h.enrichment.breakdown?.map((b) => `${b.k}: ${b.v} (+${b.pts} ${b.note})`).join(" · ")}
+            style={{ borderColor: signalColor(h.enrichment.signal), color: signalColor(h.enrichment.signal) }}
+            data-testid={`quant-${h.ticker}`}
+          >
+            <Activity size={9} style={{ display: "inline", marginRight: 3 }} />
+            {h.enrichment.signal} · {h.enrichment.score}/100
+          </span>
+        )}
       </div>
     </div>
   );

@@ -134,6 +134,25 @@ async def finnhub_search(q: str, key: Optional[str] = Query(None)):
     return await _finnhub_get("/search", {"q": q}, key)
 
 
+@api_router.get("/finnhub/snapshot")
+async def finnhub_snapshot(symbol: str, key: Optional[str] = Query(None)):
+    """Combined snapshot: profile + quote + metric in one round-trip from the client."""
+    sym = symbol.upper()
+    import asyncio as _aio
+    profile, quote, metric = await _aio.gather(
+        _finnhub_get("/stock/profile2", {"symbol": sym}, key),
+        _finnhub_get("/quote", {"symbol": sym}, key),
+        _finnhub_get("/stock/metric", {"symbol": sym, "metric": "all"}, key),
+        return_exceptions=True,
+    )
+    return {
+        "symbol": sym,
+        "profile": profile if not isinstance(profile, Exception) else None,
+        "quote": quote if not isinstance(quote, Exception) else None,
+        "metric": metric if not isinstance(metric, Exception) else None,
+    }
+
+
 # ============ Portfolio Screenshot OCR (Claude Sonnet 4.5 vision) ============
 
 @api_router.post("/parse-portfolio")

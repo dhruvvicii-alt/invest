@@ -60,6 +60,9 @@ export const initialState = () => ({
     finnhubKey: "",
     fxRate: 1.36, // USD->CAD
     accountSize: 1784,
+    autoRefreshEnabled: true,
+    autoRefreshMinutes: 5,
+    notificationsEnabled: true,
   },
   meta: { createdAt: new Date().toISOString(), seedVersion: 1 },
 });

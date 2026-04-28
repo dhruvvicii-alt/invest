@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { DataProvider } from "@/context/DataContext";
 import Layout from "@/components/Layout";
 import LockGate from "@/components/LockGate";
+import PriceWatcher from "@/components/PriceWatcher";
 
 import Dashboard from "@/pages/Dashboard";
 import Portfolio from "@/pages/Portfolio";
@@ -27,6 +28,7 @@ function App() {
       <DataProvider>
         <BrowserRouter>
           <LockGate>
+            <PriceWatcher />
             <Layout>
               <Routes>
                 <Route path="/" element={<Dashboard />} />

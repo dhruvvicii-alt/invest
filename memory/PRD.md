@@ -77,3 +77,22 @@ Personal single-user investment terminal for Dhruv (25, Montreal mech-eng studen
 - P3: PWA shortcut deep-linking (?action=snap, ?action=refresh, ?action=new) — handlers in target pages
 - P3: Biometric unlock (Web Authentication API) on supported devices
 - P3: Trade-diff view across consecutive screenshots → auto-log to Trade Journal
+
+## Iteration 4 — Live Data + Quant Sentiment + Web Push (April 28, 2026)
+
+- **Auto-Refresh** — `<PriceWatcher />` mounted at app root: every N minutes (default 5, configurable in Settings) it loops through every holding, calls new `/api/finnhub/snapshot` (combined profile+quote+metric) and updates `currentPrice` + `enrichment` in state. Off-toggle in Settings.
+- **Quant Sentiment Score** (0-100) — `lib/quantScore.js` weighted scoring from 6 fundamentals: P/E, gross margin, debt/equity, beta, 5Y rev growth, 52w position. Signals: STRONG (≥70 green), MIXED (50-69 gold), WEAK (<50 red). Displayed as a chip on every HoldingCard with hover tooltip showing the breakdown.
+- **Web Push Notifications** — `/sw.js` service worker registered on load. On every refresh tick, PriceWatcher detects when `currentPrice` crosses HIGH/LOW alert thresholds and fires a system notification with deep-link to `/portfolio`. Test button in Settings.
+- **Multi-broker support** — Same Claude vision OCR works on Questrade, IBKR, Schwab, Fidelity, etc. (no broker-specific code).
+- **Live indicator** — Header "Refresh" button still works for manual force-refresh.
+
+## Files Added
+- `/app/frontend/src/lib/quantScore.js`
+- `/app/frontend/src/lib/notifications.js`
+- `/app/frontend/src/components/PriceWatcher.jsx`
+- `/app/frontend/public/sw.js`
+- Backend: `/api/finnhub/snapshot` combined endpoint
+
+## Backlog
+- P3: VAPID-backed push so notifications fire when app is fully closed (currently requires app open in any tab or installed PWA)
+- P3: Trade-diff between consecutive screenshots → auto-Trade-Journal entries

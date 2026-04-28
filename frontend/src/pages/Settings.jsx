@@ -4,7 +4,8 @@ import { useTheme } from "@/context/ThemeContext";
 import { downloadJson, downloadCsv } from "@/lib/storage";
 import { todayStr } from "@/lib/calculations";
 import { sha256Hex } from "@/lib/crypto";
-import { Eye, EyeOff, Upload, Download, RotateCcw, Save, Camera, Lock, LogIn, LogOut, X } from "lucide-react";
+import { requestPermission, notify, notificationsSupported } from "@/lib/notifications";
+import { Eye, EyeOff, Upload, Download, RotateCcw, Save, Camera, Lock, LogIn, LogOut, X, Bell, Activity } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Settings() {
@@ -64,6 +65,27 @@ export default function Settings() {
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     const redirectUrl = window.location.origin + "/settings";
     window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+  };
+
+  const enableNotifications = async () => {
+    if (!notificationsSupported()) { toast.error("Browser doesn't support notifications"); return; }
+    const perm = await requestPermission();
+    if (perm === "granted") {
+      update({ settings: { ...state.settings, notificationsEnabled: true } });
+      await notify("Notifications enabled", { body: "You'll be alerted when prices cross your HIGH/LOW thresholds." });
+      toast.success("Notifications enabled");
+    } else {
+      toast.error("Notification permission denied — change in browser settings");
+    }
+  };
+
+  const toggleAutoRefresh = (val) => {
+    update({ settings: { ...state.settings, autoRefreshEnabled: val } });
+    toast.success(val ? "Auto-refresh ON" : "Auto-refresh OFF");
+  };
+
+  const setRefreshMins = (v) => {
+    update({ settings: { ...state.settings, autoRefreshMinutes: parseInt(v) || 5 } });
   };
 
   const saveSettings = () => {
@@ -228,6 +250,54 @@ export default function Settings() {
               <button className="btn btn-primary" onClick={setPasscode} data-testid="set-passcode">Set Passcode</button>
             </div>
           </div>
+        )}
+      </div>
+
+      <div className="surface" style={{ padding: 24, marginBottom: 18 }} data-testid="live-section">
+        <h3 className="font-heading" style={{ fontSize: 18, marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
+          <Activity size={16} /> Live Data & Auto-Refresh
+        </h3>
+        <p className="text-muted-2" style={{ fontSize: 13, marginBottom: 14 }}>
+          When ON: app refreshes every holding's price + recomputes Quant Sentiment Score (P/E, margins, debt, beta, growth, 52w position) on a timer. Free Finnhub allows ~30 calls/min so 5+ min intervals are safe.
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "end" }}>
+          <div>
+            <label className="kpi-label">Refresh interval (minutes)</label>
+            <input className="it-input" type="number" min="1" max="60" value={state.settings?.autoRefreshMinutes || 5} onChange={(e) => setRefreshMins(e.target.value)} data-testid="auto-refresh-mins" />
+          </div>
+          <div>
+            <label className="kpi-label">Status</label>
+            <span className={`chip ${state.settings?.autoRefreshEnabled !== false ? "green" : "red"}`}>
+              {state.settings?.autoRefreshEnabled !== false ? "ON" : "OFF"}
+            </span>
+          </div>
+          <button className={`btn ${state.settings?.autoRefreshEnabled === false ? "btn-primary" : "btn-danger"}`} onClick={() => toggleAutoRefresh(state.settings?.autoRefreshEnabled === false)} data-testid="toggle-auto-refresh">
+            {state.settings?.autoRefreshEnabled === false ? "Turn ON" : "Turn OFF"}
+          </button>
+        </div>
+      </div>
+
+      <div className="surface" style={{ padding: 24, marginBottom: 18 }} data-testid="notifications-section">
+        <h3 className="font-heading" style={{ fontSize: 18, marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
+          <Bell size={16} /> Web Push Notifications
+        </h3>
+        <p className="text-muted-2" style={{ fontSize: 13, marginBottom: 14 }}>
+          Get a buzz when a holding crosses your HIGH/LOW alert thresholds — even when this tab is in the background. On Pixel 9 Pro: install the app to home screen first for system-level alerts.
+        </p>
+        {!notificationsSupported() ? (
+          <div className="alert-banner">Your browser doesn't support notifications.</div>
+        ) : Notification.permission === "granted" ? (
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <span className="chip green">PERMITTED</span>
+            <button className={`btn ${state.settings?.notificationsEnabled === false ? "btn-primary" : "btn-danger"}`} onClick={() => update({ settings: { ...state.settings, notificationsEnabled: state.settings?.notificationsEnabled === false } })} data-testid="toggle-notifs">
+              {state.settings?.notificationsEnabled === false ? "Enable" : "Disable"} alerts
+            </button>
+            <button className="btn btn-ghost" onClick={() => notify("Test notification", { body: "If you see this, you're set." })} data-testid="test-notif">Send test</button>
+          </div>
+        ) : (
+          <button className="btn btn-primary" onClick={enableNotifications} data-testid="enable-notifs">
+            <Bell size={14} style={{ display: "inline", marginRight: 6 }} /> Enable Browser Notifications
+          </button>
         )}
       </div>
 
